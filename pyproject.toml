@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orca-flashforge-device"
+version = "0.1.0"
+description = "Local Flashforge device UI bridge for OrcaSlicer Device tab (#6106)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Moritz" }]
+dependencies = []
+
+[project.scripts]
+flashforge-device = "flashforge_device.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["flashforge_device*"]
+
+[tool.setuptools.package-data]
+flashforge_device = ["static/*"]
