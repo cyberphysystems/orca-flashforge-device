@@ -36,8 +36,20 @@ Leave the bridge running while you use the Device tab.
 | `/api/progress` | `~M27` |
 | `/api/probe` | Control handshake `~M601 S1` |
 
+## Progress / thumbnails
+
+Adventurer firmware only tracks print progress when the job is a **`.gx`** file (xgcode header with estimated print time + 80×60 BMP). Plain `.gcode` uploads stay at `M27` `0/100` on the device and in this UI.
+
+Convert a sliced Orca file:
+
+```bash
+python -m flashforge_device.gx sliced.gcode -o sliced.gx
+```
+
+The linked OrcaSlicer PR wraps uploads to `.gx` automatically (including embedded thumbnails).
+
 ## Upstream
 
-OrcaSlicer PR (bundled Device UI + in-process TCP→HTTP proxy): https://github.com/OrcaSlicer/OrcaSlicer/pull/18195
+OrcaSlicer PR (Device UI + GX upload wrap): https://github.com/OrcaSlicer/OrcaSlicer/pull/18195
 
 Until that merges, run this bridge and set **Device UI** to `http://127.0.0.1:7788`.
