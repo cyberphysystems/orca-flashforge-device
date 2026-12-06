@@ -38,4 +38,6 @@ Leave the bridge running while you use the Device tab.
 
 ## Upstream
 
-The longer-term fix is wiring this into Orca itself (ElegooLink-style `get_print_host_webui` + bundled page / in-process proxy). See the linked PR on SoftFever/OrcaSlicer.
+OrcaSlicer PR (bundled Device UI + in-process TCP→HTTP proxy): https://github.com/OrcaSlicer/OrcaSlicer/pull/18195
+
+Until that merges, run this bridge and set **Device UI** to `http://127.0.0.1:7788`.
