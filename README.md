@@ -48,8 +48,17 @@ python -m flashforge_device.gx sliced.gcode -o sliced.gx
 
 The linked OrcaSlicer PR wraps uploads to `.gx` automatically (including embedded thumbnails).
 
+## Upload helper
+
+```bash
+python -m flashforge_device.upload sliced.gx --host 192.168.88.208
+python -m flashforge_device.upload sliced.gx --host 192.168.88.208 --start
+```
+
+Matches FlashPrint on Adventurer 3: `M601 → M28 → ~64 KiB writes → ~0.5 s → M29` (and `M23` only with `--start`).
+
 ## Upstream
 
-OrcaSlicer PR (Device UI + GX upload wrap): https://github.com/OrcaSlicer/OrcaSlicer/pull/18195
+OrcaSlicer PR (embedded Device UI + GX upload wrap): https://github.com/OrcaSlicer/OrcaSlicer/pull/18195
 
-Until that merges, run this bridge and set **Device UI** to `http://127.0.0.1:7788`.
+Once that merges, Orca serves the Device tab itself and you no longer need this bridge for day-to-day use. Until then, set **Device UI** to `http://127.0.0.1:7788`.

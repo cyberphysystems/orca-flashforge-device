@@ -41,13 +41,36 @@
       </article>
     </section>
 
+    <section class="panel preview-panel">
+      <div class="preview-head">
+        <h2>Preview</h2>
+        <p id="preview-note" class="sub">Waiting for job…</p>
+      </div>
+      <div id="preview-wrap" class="preview-wrap hidden">
+        <img id="preview" alt="Print preview" />
+      </div>
+      <div class="controls">
+        <button type="button" id="btn-pause" class="btn">Pause</button>
+        <button type="button" id="btn-resume" class="btn">Resume</button>
+        <button type="button" id="btn-stop" class="btn btn-danger">Stop</button>
+        <span id="cmd-note" class="sub"></span>
+      </div>
+    </section>
+
     <section class="panel camera-panel">
       <div class="camera-head">
         <h2>Camera</h2>
-        <p id="camera-note" class="sub">Checking stream…</p>
+        <div class="camera-head-actions">
+          <p id="camera-note" class="sub">Camera off</p>
+          <button type="button" id="btn-camera-retry" class="btn btn-small">Retry camera</button>
+        </div>
       </div>
-      <div id="camera-wrap" class="camera-wrap hidden">
-        <img id="camera" alt="Printer camera stream" />
+      <div id="camera-wrap" class="camera-wrap">
+        <div id="camera-placeholder" class="camera-placeholder">
+          <span class="camera-placeholder-title">No camera</span>
+          <span class="camera-placeholder-sub">Stream unavailable — camera may be off</span>
+        </div>
+        <img id="camera" class="hidden" alt="Printer camera stream" />
       </div>
     </section>
 

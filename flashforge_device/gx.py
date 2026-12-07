@@ -80,7 +80,8 @@ def blank_bmp() -> bytes:
     struct.pack_into("<HH", header, 26, 1, 24)
     struct.pack_into("<I", header, 34, THUMB_W * THUMB_H * 3)
     struct.pack_into("<II", header, 38, 4724, 4724)
-    return bytes(header) + (b"\xff" * (THUMB_W * THUMB_H * 3))
+    # Black background matches FlashPrint previews.
+    return bytes(header) + (b"\x00" * (THUMB_W * THUMB_H * 3))
 
 
 def extract_thumbnail_bmp(gcode: str) -> bytes:
@@ -125,16 +126,34 @@ def extract_thumbnail_bmp(gcode: str) -> bytes:
         return blank_bmp()
     try:
         png = base64.b64decode(best)
-        img = Image.open(BytesIO(png)).convert("RGB").resize((THUMB_W, THUMB_H))
-        # Flashforge wants uncompressed 24-bit BMP, bottom-up BGR, exactly 14454 bytes.
+        # Firmware preview is effectively grayscale (R=G=B), black background.
+        img = Image.open(BytesIO(png)).convert("L").resize((THUMB_W, THUMB_H))
         pixels = bytearray()
-        for y in range(THUMB_H - 1, -1, -1):
+        for y in range(THUMB_H - 1, -1, -1):  # BMP bottom-up
             for x in range(THUMB_W):
-                r, g, b = img.getpixel((x, y))
-                pixels.extend((b, g, r))
+                v = img.getpixel((x, y))
+                pixels.extend((v, v, v))  # BGR identical
         return blank_bmp()[:54] + bytes(pixels)
     except Exception:
         return blank_bmp()
+
+
+def strip_embedded_thumbnails(gcode: str) -> str:
+    """Drop base64 thumbnail comments so real G-code appears early in the .gx body."""
+    out: list[str] = []
+    in_thumb = False
+    for line in gcode.splitlines(keepends=True):
+        bare = line.strip("\r\n")
+        if "thumbnail begin" in bare:
+            in_thumb = True
+            continue
+        if "thumbnail end" in bare:
+            in_thumb = False
+            continue
+        if in_thumb:
+            continue
+        out.append(line)
+    return "".join(out)
 
 
 def build_gx(gcode: str) -> bytes:
@@ -144,6 +163,7 @@ def build_gx(gcode: str) -> bytes:
     bmp = extract_thumbnail_bmp(gcode)
     if len(bmp) != BMP_SIZE:
         bmp = blank_bmp()
+    body = strip_embedded_thumbnails(gcode)
     header = b"xgcode 1.0\n\0"
     header += struct.pack("<4i", 0, HEADER_SIZE, GCODE_OFFSET, GCODE_OFFSET)
     header += struct.pack(
@@ -165,7 +185,7 @@ def build_gx(gcode: str) -> bytes:
         1,
     )
     assert len(header) == HEADER_SIZE, len(header)
-    return header + bmp + gcode.encode("latin-1", errors="ignore")
+    return header + bmp + body.encode("latin-1", errors="ignore")
 
 
 def main(argv: list[str] | None = None) -> int:

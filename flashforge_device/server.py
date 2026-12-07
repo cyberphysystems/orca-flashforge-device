@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 import mimetypes
 import socket
-import threading
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .protocol import DEFAULT_PORT, FlashforgeClient, FlashforgeError, PrinterAddress
 
@@ -37,13 +36,17 @@ class DeviceHandler(BaseHTTPRequestHandler):
         return
 
     def _send(self, code: int, body: bytes, content_type: str) -> None:
-        self.send_response(code)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, OSError):
+            # Orca's webview / browser often cancels in-flight polls.
+            return
 
     def _json(self, code: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -58,24 +61,59 @@ class DeviceHandler(BaseHTTPRequestHandler):
         ctype, _ = mimetypes.guess_type(str(path))
         self._send(200, data, ctype or "application/octet-stream")
 
+    def _client_from_query(self, query: dict[str, list[str]]) -> FlashforgeClient:
+        host_override = query.get("host", [None])[0]
+        port_override = query.get("port", [None])[0]
+        if not host_override:
+            return self.client
+        port = int(port_override) if port_override else self.printer.port
+        return FlashforgeClient(PrinterAddress(host_override, port))
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        if not raw:
+            return {}
+        return json.loads(raw.decode("utf-8"))
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        query = parse_qs(parsed.query)
+        client = self._client_from_query(query)
+        try:
+            if path == "/api/command":
+                body = self._read_json_body()
+                cmd = str(body.get("cmd", "")).strip().lower()
+                if cmd == "pause":
+                    self._json(200, client.pause())
+                elif cmd == "resume":
+                    self._json(200, client.resume())
+                elif cmd == "stop":
+                    self._json(200, client.stop())
+                else:
+                    self._json(400, {"ok": False, "error": f"unknown cmd: {cmd}"})
+                return
+            self._send(404, b"Not found", "text/plain; charset=utf-8")
+        except FlashforgeError as exc:
+            self._json(502, {"ok": False, "error": str(exc)})
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            return
+        except Exception as exc:  # noqa: BLE001
+            self._json(500, {"ok": False, "error": str(exc)})
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
-
-        host_override = query.get("host", [None])[0]
-        port_override = query.get("port", [None])[0]
-        client = self.client
-        if host_override:
-            port = int(port_override) if port_override else self.printer.port
-            client = FlashforgeClient(PrinterAddress(host_override, port))
+        client = self._client_from_query(query)
 
         try:
             if path == "/":
@@ -108,6 +146,17 @@ class DeviceHandler(BaseHTTPRequestHandler):
             if path == "/api/head":
                 self._json(200, client.get_head_position())
                 return
+            if path == "/api/thumbnail":
+                file_name = unquote(query.get("file", [""])[0] or "").strip()
+                if not file_name:
+                    status = client.get_status()
+                    file_name = (status.get("CurrentFile") or "").strip()
+                if not file_name or file_name.lower() == "ok":
+                    self._json(404, {"ok": False, "error": "no current file"})
+                    return
+                data, ctype = client.get_preview(file_name)
+                self._send(200, data, ctype)
+                return
             if path == "/api/snapshot":
                 snap = client.snapshot()
                 snap["camera"] = {
@@ -127,9 +176,22 @@ class DeviceHandler(BaseHTTPRequestHandler):
                     },
                 )
                 return
+            if path == "/api/command":
+                cmd = (query.get("cmd", [""])[0] or "").strip().lower()
+                if cmd == "pause":
+                    self._json(200, client.pause())
+                elif cmd == "resume":
+                    self._json(200, client.resume())
+                elif cmd == "stop":
+                    self._json(200, client.stop())
+                else:
+                    self._json(400, {"ok": False, "error": f"unknown cmd: {cmd}"})
+                return
             self._send(404, b"Not found", "text/plain; charset=utf-8")
         except FlashforgeError as exc:
             self._json(502, {"ok": False, "error": str(exc)})
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            return
         except Exception as exc:  # noqa: BLE001
             self._json(500, {"ok": False, "error": str(exc)})
 
